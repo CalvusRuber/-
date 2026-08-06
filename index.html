@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Лупер · Loop Station</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%; width: 100%;
+    background: #0a0a0f;
+    color: #e4e4f0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    overflow: hidden;
+    touch-action: manipulation;
+    user-select: none;
+  }
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    max-width: 900px;
+    margin: 0 auto;
+  }
+
+  /* Header */
+  header {
+    flex-shrink: 0;
+    padding: 8px 12px 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: linear-gradient(180deg, #14141e 0%, #0a0a0f 100%);
+    border-bottom: 1px solid #222233;
+  }
+  h1 {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #8888aa;
+    letter-spacing: 0.03em;
+  }
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .meter-wrap {
+    width: 80px;
+    height: 10px;
+    background: #1a1a28;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .meter-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #3acf8a, #cf9a3a, #c04040);
+    border-radius: 4px;
+    transition: width 0.05s;
+  }
+  .status {
+    font-size: 0.7rem;
+    color: #666680;
+    min-width: 90px;
+    text-align: right;
+  }
+
+  /* Transport */
+  .transport {
+    flex-shrink: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 10px;
+    background: #0c0c14;
+    border-bottom: 1px solid #1a1a28;
+    justify-content: center;
+  }
+  .btn {
+    background: #1e1e2e;
+    color: #ddd;
+    border: 1px solid #35354a;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 0.85rem;
+    font-weight: 500;
+    cursor: pointer;
+    min-width: 70px;
+    transition: background 0.12s, transform 0.08s, border-color 0.12s;
+  }
+  .btn:active { transform: scale(0.96); }
+  .btn.rec {
+    background: #2a1515;
+    border-color: #603030;
+  }
+  .btn.rec.active {
+    background: #8a2020;
+    border-color: #e05050;
+    color: #fff;
+    animation: recpulse 1s infinite;
+  }
+  .btn.play.active {
+    background: #1a3a2a;
+    border-color: #3acf8a;
+    color: #fff;
+  }
+  .btn.overdub.active {
+    background: #3a2a10;
+    border-color: #cf9a3a;
+    color: #fff;
+  }
+  .btn:disabled {
+    opacity: 0.35;
+    pointer-events: none;
+  }
+  @keyframes recpulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.7; }
+  }
+
+  /* Pads grid — 18 slots */
+  .pads {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    gap: 5px;
+    padding: 6px 8px;
+    min-height: 0;
+  }
+  .pad {
+    background: linear-gradient(160deg, #1a1a28 0%, #12121c 100%);
+    border: 2px solid #2a2a3e;
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    cursor: pointer;
+    position: relative;
+    transition: background 0.1s, border-color 0.1s, transform 0.08s;
+    overflow: hidden;
+    min-height: 0;
+  }
+  .pad:active { transform: scale(0.97); }
+  .pad.has-loop {
+    border-color: #4a3a8a;
+  }
+  .pad.playing {
+    border-color: #3acf8a;
+    box-shadow: 0 0 10px rgba(58, 207, 138, 0.25);
+  }
+  .pad.recording {
+    border-color: #e05050;
+    box-shadow: 0 0 12px rgba(224, 80, 80, 0.35);
+  }
+  .pad-num {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #555570;
+  }
+  .pad.has-loop .pad-num { color: #a0a0c8; }
+  .pad-label {
+    font-size: 0.55rem;
+    color: #555570;
+  }
+  .pad.has-loop .pad-label { color: #8888aa; }
+  .pad-vol {
+    width: 75%;
+    height: 5px;
+    accent-color: #6a5acd;
+    margin-top: 2px;
+  }
+  .pad-progress {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 3px;
+    width: 0%;
+    background: #3acf8a;
+    transition: width 0.05s linear;
+  }
+  .pad.muted {
+    opacity: 0.4;
+  }
+
+  /* Bottom bar */
+  .bottom {
+    flex-shrink: 0;
+    padding: 6px 12px 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    background: #08080c;
+    border-top: 1px solid #1a1a28;
+    font-size: 0.7rem;
+    color: #555570;
+  }
+  .bottom label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .bottom input[type="range"] {
+    width: 80px;
+    height: 14px;
+    accent-color: #6a5acd;
+  }
+  .hint {
+    font-size: 0.65rem;
+    color: #404058;
+  }
+
+  /* Rotate hint */
+  .rotate-hint {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #0a0a0f;
+    z-index: 999;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    font-size: 1.1rem;
+    color: #aaa;
+  }
+  @media (orientation: portrait) and (max-width: 500px) {
+    .rotate-hint { display: flex; }
+    .app { display: none; }
+  }
+  @media (max-width: 600px) {
+    .pads { grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(4, 1fr); }
+  }
+  @media (min-width: 900px) {
+    .pads { grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="rotate-hint">
+  <div style="font-size:2.5rem">🔄</div>
+  <div>Поверни в альбомный режим</div>
+</div>
+
+<div class="app">
+  <header>
+    <h1>🔁 LOOP STATION</h1>
+    <div class="header-right">
+      <div class="meter-wrap"><div class="meter-fill" id="meter"></div></div>
+      <span class="status" id="status">Нажми Mic</span>
+    </div>
+  </header>
+
+  <div class="transport">
+    <button class="btn" id="micBtn">🎙 Mic</button>
+    <button class="btn rec" id="recBtn" disabled>● Rec</button>
+    <button class="btn overdub" id="overdubBtn" disabled> Overlay</button>
+    <button class="btn play" id="playBtn" disabled>▶ Play</button>
+    <button class="btn" id="stopBtn" disabled>■ Stop</button>
+    <button class="btn" id="undoBtn" disabled>↩ Undo</button>
+    <button class="btn" id="clearBtn" disabled>🗑 Clear</button>
+  </div>
+
+  <div class="pads" id="pads"></div>
+
+  <div class="bottom">
+    <label>Master <input type="range" id="masterVol" min="0" max="100" value="80"></label>
+    <label>Mic <input type="range" id="micVol" min="0" max="100" value="90"></label>
+    <span class="hint" id="loopInfo">Луп: —</span>
+    <span class="hint">Только mic пишется · старые слои только играют</span>
+  </div>
+</div>
+
+<script>
+(function () {
+  const NUM_TRACKS = 18;
+
+  let audioCtx = null;
+  let masterGain = null;
+  let micStream = null;
+  let micSource = null;
+  let micGain = null;
+  let micAnalyser = null;
+  let micEnabled = false;
+
+  // Loop state
+  let tracks = []; // { buffer, source, gainNode, volume, muted, playing }
+  let loopDuration = 0;       // seconds, set by first recording
+  let isPlaying = false;
+  let isRecording = false;
+  let isOverdubbing = false;
+  let recordStartTime = 0;
+  let mediaRecorder = null;
+  let recordChunks = [];
+  let undoStack = [];         // previous tracks snapshots for undo
+  let loopStartCtxTime = 0;   // audioCtx time when current loop cycle started
+  let progressTimer = null;
+
+  // DOM
+  const statusEl = document.getElementById('status');
+  const meterEl = document.getElementById('meter');
+  const loopInfoEl = document.getElementById('loopInfo');
+  const padsEl = document.getElementById('pads');
+  const micBtn = document.getElementById('micBtn');
+  const recBtn = document.getElementById('recBtn');
+  const overdubBtn = document.getElementById('overdubBtn');
+  const playBtn = document.getElementById('playBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  const undoBtn = document.getElementById('undoBtn');
+  const clearBtn = document.getElementById('clearBtn');
+
+  function ensureAudio() {
+    if (audioCtx) {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return;
+    }
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.8;
+    masterGain.connect(audioCtx.destination);
+
+    micGain = audioCtx.createGain();
+    micGain.gain.value = 0.9;
+    // Mic goes ONLY to analyser + recorder path, NOT mixed into master during record
+    // For monitoring we connect mic to master separately when enabled
+    micAnalyser = audioCtx.createAnalyser();
+    micAnalyser.fftSize = 256;
+  }
+
+  function setStatus(t) { statusEl.textContent = t; }
+
+  function updateButtons() {
+    const hasLoop = tracks.some(t => t.buffer);
+    micBtn.classList.toggle('active', micEnabled);
+    recBtn.disabled = !micEnabled || isPlaying || isRecording || isOverdubbing;
+    overdubBtn.disabled = !micEnabled || !hasLoop || isRecording || tracks.length >= NUM_TRACKS;
+    playBtn.disabled = !hasLoop || isRecording || isOverdubbing;
+    stopBtn.disabled = !isPlaying && !isRecording && !isOverdubbing;
+    undoBtn.disabled = undoStack.length === 0;
+    clearBtn.disabled = !hasLoop && !isRecording;
+
+    recBtn.classList.toggle('active', isRecording);
+    overdubBtn.classList.toggle('active', isOverdubbing);
+    playBtn.classList.toggle('active', isPlaying && !isOverdubbing);
+
+    recBtn.textContent = isRecording ? '■ Stop Rec' : '● Rec';
+    overdubBtn.textContent = isOverdubbing ? '■ Stop OD' : 'Overlay';
+  }
+
+  function renderPads() {
+    padsEl.innerHTML = '';
+    for (let i = 0; i < NUM_TRACKS; i++) {
+      const t = tracks[i];
+      const pad = document.createElement('div');
+      pad.className = 'pad';
+      if (t && t.buffer) pad.classList.add('has-loop');
+      if (t && t.playing) pad.classList.add('playing');
+      if (t && t.muted) pad.classList.add('muted');
+      if ((isRecording || isOverdubbing) && i === tracks.length) pad.classList.add('recording');
+
+      const has = t && t.buffer;
+      pad.innerHTML =
+        '<div class="pad-num">' + (i + 1) + '</div>' +
+        '<div class="pad-label">' + (has ? formatTime(t.buffer.duration) : 'пусто') + '</div>' +
+        (has ? '<input type="range" class="pad-vol" min="0" max="100" value="' + Math.round((t.volume || 0.85) * 100) + '" data-idx="' + i + '">' : '') +
+        '<div class="pad-progress" id="prog' + i + '"></div>';
+
+      pad.addEventListener('click', (e) => {
+        if (e.target.classList.contains('pad-vol')) return;
+        if (!t || !t.buffer) return;
+        t.muted = !t.muted;
+        if (t.gainNode) t.gainNode.gain.setTargetAtTime(t.muted ? 0 : t.volume, audioCtx.currentTime, 0.02);
+        renderPads();
+      });
+
+      padsEl.appendChild(pad);
+    }
+
+    padsEl.querySelectorAll('.pad-vol').forEach(sl => {
+      sl.addEventListener('input', () => {
+        const idx = +sl.dataset.idx;
+        if (tracks[idx]) {
+          tracks[idx].volume = sl.value / 100;
+          if (tracks[idx].gainNode && !tracks[idx].muted) {
+            tracks[idx].gainNode.gain.setTargetAtTime(tracks[idx].volume, audioCtx.currentTime, 0.02);
+          }
+        }
+      });
+      sl.addEventListener('click', e => e.stopPropagation());
+    });
+  }
+
+  function formatTime(s) {
+    if (!s || !isFinite(s)) return '0.0s';
+    return s.toFixed(1) + 's';
+  }
+
+  /* ---------- Mic ---------- */
+  async function toggleMic() {
+    ensureAudio();
+    if (!micEnabled) {
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true
+          }
+        });
+        micSource = audioCtx.createMediaStreamSource(micStream);
+        micSource.connect(micGain);
+        micGain.connect(micAnalyser);
+        // Monitoring: hear yourself
+        micGain.connect(masterGain);
+        micEnabled = true;
+        micBtn.textContent = '🎙 ON';
+        micBtn.style.background = '#3a2a15';
+        micBtn.style.borderColor = '#cf9a3a';
+        setStatus('Mic готов');
+        startMeter();
+      } catch (e) {
+        setStatus('Нет доступа к mic');
+      }
+    } else {
+      if (isRecording || isOverdubbing) stopRecording();
+      micGain.disconnect();
+      if (micStream) micStream.getTracks().forEach(t => t.stop());
+      micStream = null;
+      micSource = null;
+      micEnabled = false;
+      micBtn.textContent = '🎙 Mic';
+      micBtn.style.background = '';
+      micBtn.style.borderColor = '';
+      setStatus('Mic выкл');
+      meterEl.style.width = '0%';
+    }
+    updateButtons();
+  }
+
+  function startMeter() {
+    const data = new Uint8Array(micAnalyser.frequencyBinCount);
+    function tick() {
+      if (!micEnabled) return;
+      micAnalyser.getByteFrequencyData(data);
+      let sum = 0;
+      for (let i = 0; i < data.length; i++) sum += data[i];
+      const avg = sum / data.length / 255;
+      meterEl.style.width = Math.min(100, avg * 180) + '%';
+      requestAnimationFrame(tick);
+    }
+    tick();
+  }
+
+  /* ---------- Recording (only mic signal) ---------- */
+  function startRecording(asOverdub) {
+    if (!micEnabled || !micStream) return;
+    ensureAudio();
+
+    // Snapshot for undo
+    undoStack.push(tracks.map(t => ({
+      buffer: t.buffer,
+      volume: t.volume,
+      muted: t.muted
+    })));
+
+    recordChunks = [];
+    isRecording = !asOverdub;
+    isOverdubbing = !!asOverdub;
+
+    // If first take — stop any playback; if overdub — keep playing
+    if (!asOverdub) {
+      stopPlayback();
+      loopDuration = 0;
+    } else {
+      // Ensure loops are playing so we can overdub in time
+      if (!isPlaying) startPlayback();
+    }
+
+    try {
+      // Record ONLY the mic stream — not the master output.
+      // This is the key: previous loops never enter the recording path.
+      mediaRecorder = new MediaRecorder(micStream, { mimeType: 'audio/webm;codecs=opus' });
+    } catch {
+      try {
+        mediaRecorder = new MediaRecorder(micStream);
+      } catch {
+        setStatus('Запись не поддерживается');
+        isRecording = isOverdubbing = false;
+        updateButtons();
+        return;
+      }
+    }
+
+    mediaRecorder.ondataavailable = e => {
+      if (e.data.size > 0) recordChunks.push(e.data);
+    };
+
+    mediaRecorder.onstop = async () => {
+      const blob = new Blob(recordChunks, { type: 'audio/webm' });
+      try {
+        const ab = await blob.arrayBuffer();
+        const audioBuf = await audioCtx.decodeAudioData(ab.slice(0));
+        finishRecording(audioBuf, asOverdub);
+      } catch (err) {
+        setStatus('Ошибка декода');
+        isRecording = isOverdubbing = false;
+        updateButtons();
+      }
+    };
+
+    mediaRecorder.start(50);
+    recordStartTime = audioCtx.currentTime;
+    setStatus(asOverdub ? '● Overdub...' : '● Recording...');
+    updateButtons();
+    renderPads();
+  }
+
+  function stopRecording() {
+    if (!mediaRecorder || mediaRecorder.state === 'inactive') return;
+    mediaRecorder.stop();
+    // onstop will call finishRecording
+  }
+
+  function finishRecording(audioBuf, wasOverdub) {
+    isRecording = false;
+    isOverdubbing = false;
+
+    if (!wasOverdub) {
+      // First take sets loop length
+      loopDuration = audioBuf.duration;
+      tracks = [{
+        buffer: audioBuf,
+        source: null,
+        gainNode: null,
+        volume: 0.85,
+        muted: false,
+        playing: false
+      }];
+      loopInfoEl.textContent = 'Луп: ' + formatTime(loopDuration);
+      setStatus('Луп ' + formatTime(loopDuration) + ' · Play или Overlay');
+      // Auto-start playback
+      startPlayback();
+    } else {
+      if (tracks.length >= NUM_TRACKS) {
+        setStatus('Лимит ' + NUM_TRACKS + ' слоёв');
+        updateButtons();
+        renderPads();
+        return;
+      }
+      // Overdub: trim/pad to loop length for tight sync, or just add as new layer
+      let finalBuf = audioBuf;
+      if (loopDuration > 0 && Math.abs(audioBuf.duration - loopDuration) > 0.05) {
+        finalBuf = fitToLength(audioBuf, loopDuration);
+      }
+      tracks.push({
+        buffer: finalBuf,
+        source: null,
+        gainNode: null,
+        volume: 0.85,
+        muted: false,
+        playing: false
+      });
+      setStatus('Слой ' + tracks.length + ' / ' + NUM_TRACKS);
+      if (isPlaying) {
+        stopPlaybackSources();
+        startPlayback();
+      }
+    }
+
+    updateButtons();
+    renderPads();
+  }
+
+  function fitToLength(buf, targetDur) {
+    const sr = buf.sampleRate;
+    const targetLen = Math.floor(targetDur * sr);
+    const numCh = buf.numberOfChannels;
+    const out = audioCtx.createBuffer(numCh, targetLen, sr);
+    for (let ch = 0; ch < numCh; ch++) {
+      const src = buf.getChannelData(ch);
+      const dst = out.getChannelData(ch);
+      const copyLen = Math.min(src.length, targetLen);
+      dst.set(src.subarray(0, copyLen));
+      // if shorter — rest is silence (already zero)
+    }
+    return out;
+  }
+
+  /* ---------- Playback ---------- */
+  function startPlayback() {
+    if (tracks.length === 0 || !tracks.some(t => t.buffer)) return;
+    ensureAudio();
+    stopPlaybackSources();
+
+    const now = audioCtx.currentTime + 0.05;
+    loopStartCtxTime = now;
+
+    tracks.forEach((t, i) => {
+      if (!t.buffer) return;
+      const src = audioCtx.createBufferSource();
+      src.buffer = t.buffer;
+      src.loop = true;
+      const g = audioCtx.createGain();
+      g.gain.value = t.muted ? 0 : t.volume;
+      src.connect(g);
+      g.connect(masterGain);
+      src.start(now);
+      t.source = src;
+      t.gainNode = g;
+      t.playing = true;
+    });
+
+    isPlaying = true;
+    setStatus('▶ Playing');
+    updateButtons();
+    renderPads();
+    startProgress();
+  }
+
+  function stopPlaybackSources() {
+    tracks.forEach(t => {
+      if (t.source) {
+        try { t.source.stop(); } catch (e) {}
+        t.source = null;
+      }
+      t.playing = false;
+    });
+  }
+
+  function stopPlayback() {
+    stopPlaybackSources();
+    isPlaying = false;
+    stopProgress();
+    setStatus(tracks.some(t => t.buffer) ? 'Stopped' : 'Ready');
+    updateButtons();
+    renderPads();
+  }
+
+  function startProgress() {
+    stopProgress();
+    progressTimer = setInterval(() => {
+      if (!isPlaying || loopDuration <= 0) return;
+      const elapsed = (audioCtx.currentTime - loopStartCtxTime) % loopDuration;
+      const pct = (elapsed / loopDuration) * 100;
+      for (let i = 0; i < NUM_TRACKS; i++) {
+        const el = document.getElementById('prog' + i);
+        if (el) el.style.width = (tracks[i] && tracks[i].buffer ? pct : 0) + '%';
+      }
+    }, 40);
+  }
+
+  function stopProgress() {
+    if (progressTimer) {
+      clearInterval(progressTimer);
+      progressTimer = null;
+    }
+    for (let i = 0; i < NUM_TRACKS; i++) {
+      const el = document.getElementById('prog' + i);
+      if (el) el.style.width = '0%';
+    }
+  }
+
+  /* ---------- Undo / Clear ---------- */
+  function undo() {
+    if (undoStack.length === 0) return;
+    stopPlayback();
+    const prev = undoStack.pop();
+    tracks = prev.map(p => ({
+      buffer: p.buffer,
+      source: null,
+      gainNode: null,
+      volume: p.volume,
+      muted: p.muted,
+      playing: false
+    }));
+    if (tracks.length === 0) {
+      loopDuration = 0;
+      loopInfoEl.textContent = 'Луп: —';
+    } else if (tracks[0] && tracks[0].buffer) {
+      loopDuration = tracks[0].buffer.duration;
+      loopInfoEl.textContent = 'Луп: ' + formatTime(loopDuration);
+    }
+    setStatus('Undo');
+    updateButtons();
+    renderPads();
+  }
+
+  function clearAll() {
+    if (isRecording || isOverdubbing) stopRecording();
+    stopPlayback();
+    undoStack.push(tracks.map(t => ({ buffer: t.buffer, volume: t.volume, muted: t.muted })));
+    tracks = [];
+    loopDuration = 0;
+    loopInfoEl.textContent = 'Луп: —';
+    setStatus('Очищено');
+    updateButtons();
+    renderPads();
+  }
+
+  /* ---------- Wire UI ---------- */
+  micBtn.addEventListener('click', toggleMic);
+  recBtn.addEventListener('click', () => {
+    if (isRecording) stopRecording();
+    else startRecording(false);
+  });
+  overdubBtn.addEventListener('click', () => {
+    if (isOverdubbing) stopRecording();
+    else startRecording(true);
+  });
+  playBtn.addEventListener('click', () => {
+    if (isPlaying) stopPlayback();
+    else startPlayback();
+  });
+  stopBtn.addEventListener('click', () => {
+    if (isRecording || isOverdubbing) stopRecording();
+    else stopPlayback();
+  });
+  undoBtn.addEventListener('click', undo);
+  clearBtn.addEventListener('click', clearAll);
+
+  document.getElementById('masterVol').addEventListener('input', e => {
+    if (masterGain) masterGain.gain.setTargetAtTime(e.target.value / 100, audioCtx.currentTime, 0.02);
+  });
+  document.getElementById('micVol').addEventListener('input', e => {
+    if (micGain) micGain.gain.setTargetAtTime(e.target.value / 100, audioCtx.currentTime, 0.02);
+  });
+
+  // Init pads
+  renderPads();
+  updateButtons();
+
+  document.body.addEventListener('pointerdown', () => ensureAudio(), { once: true });
+})();
+</script>
+</body>
+</html>
